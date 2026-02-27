@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Campus RFID Clothing Shop</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+
+<style>
+body { background-color: #f8fafc; }
+.nav-btn.active { background-color:#2563eb; color:white; }
+.product-card:hover { transform: translateY(-6px); }
+</style>
+</head>
+
+<body class="font-sans text-gray-700 min-h-screen">
+
+<!-- HEADER -->
+<header class="bg-white shadow-sm py-4 px-8 flex justify-between items-center">
+  <h1 class="text-2xl font-bold text-blue-600">
+    <i class="fas fa-store mr-2"></i> Campus Clothing Shop
+  </h1>
+  <div class="text-sm text-gray-500">
+    RFID Smart Payment System
+  </div>
+</header>
+
+<!-- NAVIGATION -->
+<div class="flex justify-center gap-4 py-6 bg-blue-50">
+  <button class="nav-btn active px-6 py-2 rounded-lg bg-blue-100" onclick="showPage('dashboard', this)">Dashboard</button>
+  <button class="nav-btn px-6 py-2 rounded-lg bg-blue-100" onclick="showPage('shop', this)">Shop</button>
+  <button class="nav-btn px-6 py-2 rounded-lg bg-blue-100" onclick="showPage('transactions', this)">Transactions</button>
+</div>
+
+<main class="max-w-7xl mx-auto px-6 py-10">
+
+<!-- ================= DASHBOARD ================= -->
+<div id="dashboardPage">
+
+  <div class="bg-white rounded-xl shadow p-8 text-center mb-10">
+    <h2 class="text-gray-500">Current Card Balance</h2>
+    <p id="currentBalance" class="text-4xl font-bold text-blue-600 mt-2">-- RWF</p>
+    <p id="currentUid" class="text-gray-400 mt-1">No card selected</p>
+  </div>
+
+  <div class="bg-white rounded-xl shadow p-8">
+    <h2 class="text-lg font-semibold text-blue-600 mb-6">Top Up Card</h2>
+
+    <form id="topupForm" class="grid md:grid-cols-3 gap-4">
+      <input type="text" id="uid" placeholder="Enter Card UID"
+        class="border px-4 py-2 rounded-md focus:ring-2 focus:ring-blue-400" required>
+
+      <input type="number" id="amount" placeholder="Amount (RWF)"
+        class="border px-4 py-2 rounded-md focus:ring-2 focus:ring-blue-400"
+        min="100" step="100" required>
+
+      <button type="submit"
+        class="bg-blue-600 hover:bg-blue-700 text-white rounded-md font-medium">
+        Top Up
+      </button>
+    </form>
+
+    <p id="feedback" class="mt-4 font-medium"></p>
+  </div>
+
+</div>
+
+<!-- ================= SHOP ================= -->
+<div id="shopPage" class="hidden">
+
+  <div class="text-center mb-8">
+    <p class="text-gray-500">Active Card</p>
+    <p id="shopActiveUid" class="font-semibold text-blue-600">None</p>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8 mb-12" id="shopGrid"></div>
+
+  <div class="bg-white rounded-xl shadow p-8">
+    <h3 class="text-xl font-semibold text-blue-600 mb-6">Shopping Cart</h3>
+    <ul id="cartItems" class="space-y-3 mb-6"></ul>
+
+    <div class="flex justify-between items-center">
+      <p class="text-lg font-semibold">
+        Total: <span id="cartTotal">0</span> RWF
+      </p>
+
+      <button id="checkoutBtn"
+        class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-md font-medium disabled:bg-gray-400"
+        disabled>
+        Checkout
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ================= TRANSACTIONS ================= -->
+<div id="transactionsPage" class="hidden">
+
+  <h2 class="text-2xl font-bold text-center text-blue-600 mb-8">
+    Transaction History
+  </h2>
+
+  <div class="bg-white rounded-xl shadow p-6 overflow-x-auto">
+    <table class="min-w-full text-sm">
+      <thead>
+        <tr class="bg-blue-50">
+          <th class="px-4 py-3 text-left">Time</th>
+          <th class="px-4 py-3 text-left">UID</th>
+          <th class="px-4 py-3 text-left">Type</th>
+          <th class="px-4 py-3 text-left">Amount</th>
+        </tr>
+      </thead>
+      <tbody id="transactionsBody">
+        <tr>
+          <td colspan="4" class="text-center py-6 text-gray-400">
+            No transactions yet
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+</main>
+
+<script>
+const BACKEND_URL = "http://localhost:9225";
+
+let currentUid = null;
+let currentUserBalance = 0;
+let cart = [];
+let lastTopup = 0;
+
+/* ================= PAGE SWITCH ================= */
+function showPage(page, btn){
+  document.querySelectorAll('[id$="Page"]').forEach(p=>p.classList.add('hidden'));
+  document.getElementById(page+'Page').classList.remove('hidden');
+
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+
+  if(page==='transactions') fetchTransactions();
+}
+
+/* ================= PRODUCTS ================= */
+const shopItems = [
+  { name:'Blue Hoodie', price:12000, img:'images/bluehoodie.jpg' },
+  { name:'White T-Shirt', price:6000, img:'images/whitetish.jpg' },
+  { name:'Black Jeans', price:15000, img:'images/black-jeans.jpg' },
+  { name:'Sneakers', price:25000, img:'images/sneakers.jpg' },
+  { name:'Campus Jacket', price:20000, img:'images/campusjacket.jpg' },
+  { name:'Backpack', price:18000, img:'images/backpack.jpg' }
+];
+
+function loadShop(){
+  const grid = document.getElementById('shopGrid');
+  grid.innerHTML = '';
+
+  shopItems.forEach(item=>{
+    const card = document.createElement('div');
+    card.className = 'product-card bg-white rounded-xl shadow hover:shadow-lg transition p-4';
+    card.innerHTML=`
+      <img src="${item.img}" class="h-56 w-full object-cover rounded-lg mb-4">
+      <h3 class="font-semibold text-lg mb-2">${item.name}</h3>
+      <p class="text-blue-600 font-bold mb-3">${item.price} RWF</p>
+      <button class="bg-blue-600 hover:bg-blue-700 text-white w-full py-2 rounded-md">
+        Add to Cart
+      </button>
+    `;
+    card.querySelector('button').onclick = () => {
+      cart.push({...item});
+      updateCart();
+    };
+    grid.appendChild(card);
+  });
+}
+loadShop();
+
+/* ================= CART ================= */
+function updateCart(){
+  const list = document.getElementById('cartItems');
+  list.innerHTML = '';
+  let total = 0;
+
+  cart.forEach(item=>{
+    total += item.price;
+    const li = document.createElement('li');
+    li.className = "flex justify-between border-b pb-2";
+    li.innerHTML = `<span>${item.name}</span><span>${item.price} RWF</span>`;
+    list.appendChild(li);
+  });
+
+  document.getElementById('cartTotal').textContent = total;
+
+  document.getElementById('checkoutBtn').disabled =
+    !(currentUid && total>0 && total<=currentUserBalance);
+}
+
+/* ================= TOPUP ================= */
+document.getElementById('topupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  const uidInput = document.getElementById('uid').value.trim().toUpperCase();
+  const amountInput = parseInt(document.getElementById('amount').value);
+
+  if(!uidInput || amountInput <= 0) return;
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/topup`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ uid: uidInput, amount: amountInput })
+    });
+
+    const result = await res.json();
+    const feedback = document.getElementById('feedback');
+
+    if(res.ok && result.success){
+      currentUid = uidInput;
+      currentUserBalance = result.balance;
+      lastTopup = amountInput;
+
+      document.getElementById('currentBalance').textContent = `${currentUserBalance} RWF`;
+      document.getElementById('currentUid').textContent = `UID: ${currentUid}`;
+      document.getElementById('shopActiveUid').textContent = currentUid;
+
+      feedback.textContent = `Top-up successful! Last top-up: ${lastTopup} RWF`;
+      feedback.className = "text-green-600 mt-4";
+
+      updateCart(); // enable checkout if balance allows
+    } else {
+      feedback.textContent = result.error || "Top-up failed";
+      feedback.className = "text-red-600 mt-4";
+    }
+
+    e.target.reset();
+  } catch (err) {
+    console.error(err);
+  }
+});
+
+/* ================= CHECKOUT ================= */
+document.getElementById('checkoutBtn').addEventListener('click', async () => {
+  if(!currentUid){
+    alert("Please select a card first!");
+    return;
+  }
+
+  const total = cart.reduce((sum, item) => sum + item.price, 0);
+
+  if(total > currentUserBalance){
+    alert("Insufficient balance for this purchase");
+    return;
+  }
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/purchase`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ uid: currentUid, items: cart, total })
+    });
+
+    const result = await res.json();
+
+    if(res.ok && result.success){
+      currentUserBalance = result.balance;
+      document.getElementById('currentBalance').textContent = `${currentUserBalance} RWF`;
+      cart = [];
+      updateCart();
+      alert("Purchase successful!");
+    } else {
+      alert(result.error || "Purchase failed");
+    }
+
+  } catch (err) {
+    console.error(err);
+    alert("Error connecting to backend");
+  }
+});
+
+/* ================= TRANSACTIONS ================= */
+async function fetchTransactions(){
+  try {
+    const res = await fetch(`${BACKEND_URL}/transactions`);
+    const data = await res.json();
+    const tbody = document.getElementById('transactionsBody');
+    tbody.innerHTML = '';
+
+    if(!data.length){
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-gray-400">No transactions yet</td></tr>';
+      return;
+    }
+
+    data.forEach(tx=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="px-4 py-2">${new Date(tx.timestamp).toLocaleString()}</td>
+        <td class="px-4 py-2">${tx.uid}</td>
+        <td class="px-4 py-2">${tx.type}</td>
+        <td class="px-4 py-2">${tx.amount}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (err) {
+    console.error(err);
+  }
+}
+</script>
+
+</body>
+</html>
