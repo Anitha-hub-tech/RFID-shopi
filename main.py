@@ -8,6 +8,8 @@ import json
 from umqtt.simple import MQTTClient
 from mfrc522 import MFRC522
 
+import utils.transport
+import utils.session
 TEAM_ID = "batidao"
 WIFI_SSID = "EdNet"
 WIFI_PASSWORD = "Huawei@123"
